@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" role="img" aria-labelledby="title desc">
+<title id="title">AWS Bedrock Code Generator architecture</title><desc id="desc">An IAM-authenticated HTTP client calls API Gateway and Lambda, which invokes Ergo through Bedrock, stores generated code in private S3, and returns a presigned URL. The client downloads directly from S3.</desc>
+<defs>
+ <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#475569"/></marker>
+ <marker id="back" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M8 0L0 4L8 8Z" fill="#475569"/></marker>
+ <marker id="green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15803d"/></marker>
+ <marker id="purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#7c3aed"/></marker>
+ <style>text{font-family:'DejaVu Sans',sans-serif;fill:#172033}.head{font-size:18px;font-weight:700}.sub{font-size:13px;fill:#475569}.edge{font-size:13px;fill:#334155}.wire{fill:none;stroke:#475569;stroke-width:2;marker-end:url(#arrow)}.both{marker-start:url(#back)}.node{stroke-width:1.6}.green{fill:#166534}.purple{fill:#6d28d9}</style>
+</defs>
+<rect width="1200" height="860" fill="#fff"/>
+<text x="48" y="54" font-size="31" font-weight="700">AWS Bedrock Code Generator</text>
+<text x="49" y="80" font-size="15" fill="#475569">Serverless inference · IAM-protected API · private file delivery</text>
+<rect x="40" y="228" width="1120" height="514" rx="18" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="63" y="256" font-size="15" font-weight="700" fill="#475569">AWS / us-west-2 (Oregon)</text>
+<!-- Connections behind boxes -->
+<path d="M600 184V286" class="wire both"/>
+<path d="M600 360V414" class="wire both"/>
+<path d="M445 466H335" stroke="#7c3aed" stroke-width="2" stroke-dasharray="7 5" fill="none" marker-end="url(#purple)"/>
+<path d="M510 522V570H214V620" class="wire both"/>
+<path d="M600 522V620" class="wire"/>
+<path d="M690 522V570H991V620" class="wire" stroke-dasharray="3 4"/>
+<path d="M755 148H1177V782H600V722" stroke="#15803d" stroke-width="2.5" stroke-dasharray="9 6" fill="none" marker-end="url(#green)"/>
+<!-- Client -->
+<rect class="node" x="445" y="112" width="310" height="72" rx="12" fill="#eff6ff" stroke="#60a5fa"/>
+<text class="head" x="600" y="140" text-anchor="middle">Authorized client / Postman</text>
+<text class="sub" x="600" y="162" text-anchor="middle">Temporary AWS credentials</text>
+<text class="edge" x="615" y="205">1  SigV4-signed POST</text>
+<text class="edge" x="585" y="205" text-anchor="end">5  Code + S3 path + URL</text>
+<!-- API -->
+<rect class="node" x="445" y="286" width="310" height="74" rx="12" fill="#f5f3ff" stroke="#8b5cf6"/>
+<text class="head" x="600" y="312" text-anchor="middle">API Gateway · HTTP API</text>
+<text class="sub" x="600" y="333" text-anchor="middle">POST /dev/code-generation</text>
+<text class="sub" x="600" y="349" text-anchor="middle">AWS_IAM authorization</text>
+<text class="edge" x="615" y="391">2  Invoke Lambda</text>
+<text class="edge" x="585" y="391" text-anchor="end">JSON response</text>
+<!-- Lambda -->
+<rect x="445" y="414" width="310" height="108" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+<text class="head" x="600" y="441" text-anchor="middle">AWS Lambda · Python 3.12</text>
+<text class="sub" x="600" y="463" text-anchor="middle">Parse request · construct prompt</text>
+<text class="sub" x="600" y="483" text-anchor="middle">Normalize output · Python syntax check</text>
+<text class="sub" x="600" y="503" text-anchor="middle">Upload code · sign download URL</text>
+<!-- role -->
+<rect class="node" x="65" y="414" width="270" height="108" rx="12" fill="#f5f3ff" stroke="#a78bfa"/>
+<text class="head" x="200" y="441" text-anchor="middle">IAM execution role</text>
+<text class="sub" x="200" y="463" text-anchor="middle">Bedrock InvokeModel</text>
+<text class="sub" x="200" y="482" text-anchor="middle">S3 GetObject / PutObject</text>
+<text class="sub" x="200" y="501" text-anchor="middle">CloudWatch logging</text>
+<text x="390" y="449" font-size="11" class="purple" text-anchor="middle">Assumes role</text>
+<text x="390" y="460" font-size="11" class="purple" text-anchor="middle">at runtime</text>
+<!-- service labels -->
+<text class="edge" x="350" y="554" text-anchor="middle">3  Converse API / generated text</text>
+<text class="edge" x="613" y="594">4  PutObject</text>
+<text class="edge" x="846" y="554" text-anchor="middle">Runtime logs</text>
+<!-- Services -->
+<rect class="node" x="65" y="620" width="298" height="102" rx="12" fill="#f0fdfa" stroke="#0d9488"/>
+<text class="head" x="214" y="646" text-anchor="middle">Amazon Bedrock</text>
+<text class="sub" x="214" y="666" text-anchor="middle">Ergo 1.0 · US inference profile</text>
+<text class="sub" x="214" y="686" text-anchor="middle">AWS-managed cross-region routing</text>
+<text class="sub" x="214" y="705" text-anchor="middle">Eligible US inference regions</text>
+<rect class="node" x="445" y="620" width="310" height="102" rx="12" fill="#f0fdf4" stroke="#65a30d"/>
+<text class="head" x="600" y="646" text-anchor="middle">Private Amazon S3</text>
+<text class="sub" x="600" y="666" text-anchor="middle">SSE-S3 · public access blocked</text>
+<text class="sub" x="600" y="686" text-anchor="middle">code-output/UUID/main.ext</text>
+<text class="sub" x="600" y="705" text-anchor="middle">Temporary signed GET · 900 s requested</text>
+<rect class="node" x="864" y="620" width="255" height="102" rx="12" fill="#fdf2f8" stroke="#db2777"/>
+<text class="head" x="991" y="658" text-anchor="middle">CloudWatch Logs</text>
+<text class="sub" x="991" y="682" text-anchor="middle">Lambda runtime logs</text>
+<text x="900" y="772" class="green" font-size="14" font-weight="700" text-anchor="middle">6  Presigned GET · direct file download</text>
+<text x="49" y="823" font-size="12" fill="#475569">Solid: request / response     ·     Purple dashed: runtime IAM role     ·     Dotted: logging     ·     Green dashed: direct download</text>
+</svg>

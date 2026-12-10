@@ -1,0 +1,55 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# AWS credentials and configuration
+.aws/
+credentials
+credentials.json
+aws_credentials*
+secrets/
+secrets.json
+*.pem
+*.key
+
+# Python compiled files
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# Build and deployment packages
+build/
+dist/
+*.zip
+*.egg-info/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary and generated files
+tmp/
+code-output/
+
+# Unsanitized API responses and screenshots
+private/
+raw-responses/
+raw-screenshots/
