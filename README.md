@@ -48,6 +48,28 @@ Built as a hands-on AI engineering project to understand managed LLM inference, 
 aws-bedrock-code-generator/
 ├── src/
 │   └── lambda_function.py
+├── docs/
+│   ├── architecture.svg
+│   ├── aws-setup.md
+│   ├── iam-permissions.md
+│   ├── iam/
+│   │   ├── api-caller-policy.json
+│   │   ├── developer-passrole-policy.json
+│   │   ├── lambda-bedrock-policy.json
+│   │   ├── lambda-s3-policy.json
+│   │   └── lambda-trust-policy.json
+│   └── screenshots/
+│       ├── 01-api-deployment.png
+│       ├── 02-unauthorized-request.png
+│       ├── 03-authorized-request.png
+│       ├── 04-downloaded-code.png
+│       └── README.md
+├── examples/
+│   ├── request.json
+│   ├── response.json
+│   ├── forbidden-response.json
+│   ├── lambda-http-event.json
+│   └── README.md
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -99,7 +121,7 @@ The compilation command checks Python syntax without invoking AWS. The requireme
 1. Create a general-purpose S3 bucket in `us-west-2`, enable Block Public Access, and use SSE-S3 encryption.
 2. Create a dedicated Lambda execution role with a trust policy allowing `lambda.amazonaws.com` to assume it. Grant CloudWatch logging access, `s3:PutObject` and `s3:GetObject` for the chosen bucket prefix, and `bedrock:InvokeModel` for the selected inference profile and its required underlying model resources.
 3. Ensure the deployment identity can create Lambda functions and pass the approved execution role to Lambda using narrowly scoped `iam:PassRole` permissions.
-4. Create a Python 3.12 Lambda function. Starting settings used for this project: 256 MB memory, 512 MB ephemeral storage, and a 28-second timeout. Copy the contents of `src/lambda_function.py` into the Lambda code editor, use handler `lambda_function.lambda_handler`, set the environment variables, and deploy. If using a ZIP instead, place `lambda_function.py` at its root.
+4. Create a Python 3.12 Lambda function. Suggested starting settings: 256 MB memory, 512 MB ephemeral storage, and a 28-second timeout. Copy the contents of `src/lambda_function.py` into the Lambda code editor, use handler `lambda_function.lambda_handler`, set the environment variables, and deploy. If using a ZIP instead, place `lambda_function.py` at its root.
 5. Create an API Gateway HTTP API with a Lambda proxy integration (payload format 2.0) and the route `POST /code-generation`. Ensure the function's resource policy allows API Gateway to invoke it for the intended API/route.
 6. Attach built-in IAM authorization (`AWS_IAM`) to the route. Grant the intended caller `execute-api:Invoke` on the specific API, stage, method, and path.
 7. Create the `dev` stage and deploy the API after authorization is configured. Verify unauthorized requests are rejected before testing signed requests.
@@ -209,7 +231,7 @@ These are manual AWS tests performed during the learning project, not an automat
 - No persistent job tracking, automated deployment, or infrastructure as code.
 - No custom LLM telemetry for token usage, inference latency, or cost. CloudWatch provides basic Lambda logs and metrics.
 
-This is a learning MVP and a deterministic LLM-powered workflow, **not an autonomous AI agent or a production-ready service**.
+This is a learning MVP and a fixed-orchestration LLM-powered workflow, **not an autonomous AI agent or a production-ready service**.
 
 ## Cost and cleanup
 
