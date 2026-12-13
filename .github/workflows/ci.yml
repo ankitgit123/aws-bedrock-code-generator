@@ -1,0 +1,81 @@
+
+name: Continuous Integration
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Validate Python syntax
+        run: |
+          python -m py_compile src/lambda_function.py
+
+      - name: Run automated unit tests
+        run: |
+          python -m pytest tests/ -v
+
+      - name: Scan Git history for secrets
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.24.2 \
+            git /repo --redact --verbose
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --provenance=false \
+            -t aws-bedrock-code-generator:ci .
+
+      - name: Container smoke test
+        run: |
+          docker run --rm \
+            --network none \
+            --entrypoint python \
+            -e AWS_EC2_METADATA_DISABLED=true \
+            -e AWS_ACCESS_KEY_ID=test \
+            -e AWS_SECRET_ACCESS_KEY=test \
+            -e S3_BUCKET_NAME=test-bucket \
+            -e S3_PREFIX=code-output/ \
+            -e MODEL_ID=test-model \
+            -e DOWNLOAD_URL_EXPIRY=900 \
+            aws-bedrock-code-generator:ci \
+            -c "import lambda_function; assert callable(lambda_function.lambda_handler); print('Container smoke test passed')"
