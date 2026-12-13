@@ -1,0 +1,58 @@
+
+# Git and CI/CD configuration
+.git
+.github
+.gitignore
+
+# Environment variables and AWS credentials
+.env
+.env.*
+.aws/
+credentials
+credentials.json
+aws_credentials*
+secrets/
+secrets.json
+
+# Sensitive and temporary files
+*.pem
+*.key
+*.zip
+*.log
+private/
+raw-responses/
+raw-screenshots/
+tmp/
+code-output/
+logs/
+
+# Python cache
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Documentation and examples
+docs/
+examples/
+README.md
+LICENSE
+
+# Testing and coverage
+tests/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
