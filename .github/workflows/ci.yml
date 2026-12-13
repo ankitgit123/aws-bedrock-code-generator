@@ -1,5 +1,5 @@
 
-name: Continuous Integration
+name: CI/CD - Lambda Deployment
 
 on:
   push:
@@ -15,7 +15,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: codegen-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+
+  # ========================================
+  # JOB 1: CONTINUOUS INTEGRATION
+  # ========================================
+
   validate-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -79,3 +88,170 @@ jobs:
             -e DOWNLOAD_URL_EXPIRY=900 \
             aws-bedrock-code-generator:ci \
             -c "import lambda_function; assert callable(lambda_function.lambda_handler); print('Container smoke test passed')"
+
+      - name: Export tested Docker image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker save aws-bedrock-code-generator:ci \
+            | gzip > "$RUNNER_TEMP/lambda-image.tar.gz"
+
+      - name: Upload Docker image artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lambda-image
+          path: ${{ runner.temp }}/lambda-image.tar.gz
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
+  # ========================================
+  # JOB 2: CONTINUOUS DEPLOYMENT
+  # ========================================
+
+  deploy-to-aws:
+
+    needs: validate-and-build
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      id-token: write
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      LAMBDA_FUNCTION_NAME: ${{ vars.LAMBDA_FUNCTION_NAME }}
+
+    steps:
+
+      - name: Download tested Docker image
+        uses: actions/download-artifact@v4
+        with:
+          name: lambda-image
+          path: ${{ runner.temp }}/image
+
+      - name: Load Docker image
+        run: |
+          docker load \
+            --input "$RUNNER_TEMP/image/lambda-image.tar.gz"
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: GitHubCodegenDeployment
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+          retry-max-attempts: 2
+
+      - name: Authenticate Docker with ECR
+        run: |
+          AWS_ACCOUNT_ID=$(aws sts get-caller-identity \
+            --query Account \
+            --output text)
+
+          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+          aws ecr get-login-password \
+            --region "$AWS_REGION" \
+            | docker login \
+              --username AWS \
+              --password-stdin "$ECR_REGISTRY"
+
+          echo "ECR_REGISTRY=$ECR_REGISTRY" >> "$GITHUB_ENV"
+
+      - name: Tag and push Docker image
+        run: |
+          IMAGE_TAG="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+          docker tag \
+            aws-bedrock-code-generator:ci \
+            "$IMAGE_URI"
+
+          docker push "$IMAGE_URI"
+
+          IMAGE_DIGEST=$(aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$IMAGE_TAG" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)
+
+          [[ "$IMAGE_DIGEST" == sha256:* ]]
+
+          DEPLOY_IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}@${IMAGE_DIGEST}"
+
+          echo "DEPLOY_IMAGE_URI=$DEPLOY_IMAGE_URI" >> "$GITHUB_ENV"
+
+          echo "Docker image pushed successfully"
+          echo "Image tag: $IMAGE_TAG"
+
+      - name: Update Lambda container image
+        run: |
+          aws lambda update-function-code \
+            --function-name "$LAMBDA_FUNCTION_NAME" \
+            --image-uri "$DEPLOY_IMAGE_URI" \
+            --query 'LastUpdateStatus' \
+            --output text
+
+      - name: Wait for Lambda deployment
+        run: |
+          aws lambda wait function-updated-v2 \
+            --function-name "$LAMBDA_FUNCTION_NAME"
+
+          echo "Lambda deployment completed"
+
+      - name: Verify deployed image digest
+        run: |
+          RESOLVED_IMAGE_URI=$(aws lambda get-function \
+            --function-name "$LAMBDA_FUNCTION_NAME" \
+            --query 'Code.ResolvedImageUri' \
+            --output text)
+
+          if [[ "$RESOLVED_IMAGE_URI" != "$DEPLOY_IMAGE_URI" ]]; then
+            echo "Deployment image verification failed"
+            exit 1
+          fi
+
+          echo "Deployed image matches tested image"
+
+      - name: Execute Lambda smoke test
+        run: |
+          aws lambda invoke \
+            --function-name "$LAMBDA_FUNCTION_NAME" \
+            --invocation-type RequestResponse \
+            --cli-binary-format raw-in-base64-out \
+            --payload '{"key":"python","message":"Implement a simple function to add two numbers."}' \
+            "$RUNNER_TEMP/response.json" \
+            > "$RUNNER_TEMP/invoke-meta.json"
+
+          jq -e '
+            .StatusCode == 200 and
+            (has("FunctionError") | not)
+          ' "$RUNNER_TEMP/invoke-meta.json" > /dev/null
+
+          jq -e '
+            .statusCode == 200 and
+            (.body | fromjson |
+              .language == "python" and
+              (.generated_code | type == "string" and length > 0) and
+              (.download_url | type == "string" and length > 0)
+            )
+          ' "$RUNNER_TEMP/response.json" > /dev/null
+
+          echo "Lambda smoke test passed"
+
+      - name: Deployment summary
+        run: |
+          echo "## AWS Lambda deployment successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Docker image pushed to ECR" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Lambda image digest verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live smoke test passed" >> "$GITHUB_STEP_SUMMARY"
