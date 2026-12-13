@@ -163,7 +163,7 @@ def generate_download_url(object_key):
 
 def lambda_handler(event, context):
 
-    logger.info("code_generation_started")
+    logger.info("code_generation_started release=ci-cd-demo-v2")
 
     stage = "parse_request"
 
